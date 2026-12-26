@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fetchStudents = async () => {
         try {
             const res = await fetch('/api/students');
+            if (!res.ok) throw new Error('Failed to load students');
             studentsData = await res.json();
             applyFilters(); // Renders table and dashboard using current filters
         } catch (error) {
@@ -37,18 +38,20 @@ document.addEventListener('DOMContentLoaded', () => {
             emptyState.classList.add('hidden');
             data.forEach(student => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>${student.roll_number}</td>
-                    <td>${student.name}</td>
-                    <td>${student.branch}</td>
-                    <td>${student.year}</td>
-                    <td>${student.cgpa}</td>
-                    <td>
-                        <button class="action-btn view-btn" data-roll="${student.roll_number}">View</button>
-                        <button class="action-btn edit-btn" data-roll="${student.roll_number}">Edit</button>
-                        <button class="action-btn delete-btn" data-roll="${student.roll_number}">Delete</button>
-                    </td>
-                `;
+                for (const key of ['roll_number', 'name', 'branch', 'year', 'cgpa']) {
+                    const cell = document.createElement('td');
+                    cell.textContent = student[key] ?? '';
+                    tr.appendChild(cell);
+                }
+                const actions = document.createElement('td');
+                for (const label of ['View', 'Edit', 'Delete']) {
+                    const button = document.createElement('button');
+                    button.className = 'action-btn ' + label.toLowerCase() + '-btn';
+                    button.dataset.roll = student.roll_number;
+                    button.textContent = label;
+                    actions.append(button, ' ');
+                }
+                tr.appendChild(actions);
                 studentsBody.appendChild(tr);
             });
             attachActionListeners();
@@ -86,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const branch = branchFilter.value;
 
         const filtered = studentsData.filter(s => {
-            const matchesSearch = s.roll_number.toLowerCase().includes(term) || s.name.toLowerCase().includes(term);
+            const matchesSearch = String(s.roll_number ?? '').toLowerCase().includes(term) || String(s.name ?? '').toLowerCase().includes(term);
             const matchesBranch = branch === '' || s.branch === branch;
             return matchesSearch && matchesBranch;
         });
@@ -119,7 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const roll = e.target.getAttribute('data-roll');
                 if (confirm(`Are you sure you want to delete student ${roll}?`)) {
                     try {
-                        const res = await fetch(`/api/students/${roll}`, { method: 'DELETE' });
+                        const res = await fetch(`/api/students/${encodeURIComponent(roll)}`, { method: 'DELETE' });
                         if (res.ok) {
                             showToast('Student deleted successfully');
                             fetchStudents();
@@ -168,7 +171,13 @@ document.addEventListener('DOMContentLoaded', () => {
             marksList.innerHTML = '<li><span>No marks available</span></li>';
         } else {
             for (const [subject, score] of Object.entries(marks)) {
-                marksList.innerHTML += `<li><span>${subject.charAt(0).toUpperCase() + subject.slice(1)}</span> <strong>${score}</strong></li>`;
+                const item = document.createElement('li');
+                const label = document.createElement('span');
+                label.textContent = subject.charAt(0).toUpperCase() + subject.slice(1);
+                const value = document.createElement('strong');
+                value.textContent = score;
+                item.append(label, ' ', value);
+                marksList.appendChild(item);
             }
         }
 
@@ -193,14 +202,14 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('cgpa').value = student.cgpa;
             document.getElementById('email').value = student.email;
             
-            document.getElementById('attendance').value = student.attendance || '';
-            document.getElementById('total_fees').value = student.total_fees || '';
-            document.getElementById('fees_paid').value = student.fees_paid || '';
+            document.getElementById('attendance').value = student.attendance ?? '';
+            document.getElementById('total_fees').value = student.total_fees ?? '';
+            document.getElementById('fees_paid').value = student.fees_paid ?? '';
 
             const marks = student.marks || {};
-            document.getElementById('mark_math').value = marks.math || '';
-            document.getElementById('mark_science').value = marks.science || '';
-            document.getElementById('mark_english').value = marks.english || '';
+            document.getElementById('mark_math').value = marks.math ?? '';
+            document.getElementById('mark_science').value = marks.science ?? '';
+            document.getElementById('mark_english').value = marks.english ?? '';
         } else {
             isEditing = false;
             modalTitle.textContent = 'Add Student';
@@ -239,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const method = isEditing ? 'PUT' : 'POST';
-        const url = isEditing ? `/api/students/${payload.roll_number}` : '/api/students';
+        const url = isEditing ? `/api/students/${encodeURIComponent(payload.roll_number)}` : '/api/students';
 
         try {
             const res = await fetch(url, {

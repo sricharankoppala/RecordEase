@@ -1,117 +1,135 @@
-import os
 import json
-from flask import Flask, request, jsonify, render_template
+import math
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
+
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
+DATA_FILE = Path(__file__).with_name("students.json")
+write_lock = Lock()
 
-# Ensure the data file is always created in the same directory as this script
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = os.path.join(BASE_DIR, "students.json")
+
+class StorageError(Exception):
+    """The record file could not be read or replaced safely."""
+
 
 def load_data():
-    if not os.path.exists(DATA_FILE):
-        return []
     try:
-        with open(DATA_FILE, "r") as file:
-            return json.load(file)
-    except json.JSONDecodeError:
+        data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return []
+    except (OSError, ValueError) as error:
+        raise StorageError from error
+    if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
+        raise StorageError
+    return data
+
 
 def save_data(data):
-    with open(DATA_FILE, "w") as file:
-        json.dump(data, file, indent=4)
-
-@app.route('/')
-def index():
-    return render_template('index.html')
-
-@app.route('/api/students', methods=['GET'])
-def get_students():
-    data = load_data()
-    return jsonify(data)
-
-@app.route('/api/students', methods=['POST'])
-def add_student():
-    data = load_data()
-    new_student = request.json
-    
-    if not new_student or not new_student.get("roll_number"):
-        return jsonify({"error": "Roll Number is required."}), 400
-        
-    # Validation for duplicate roll number
-    if any(student.get("roll_number") == new_student.get("roll_number") for student in data):
-        return jsonify({"error": "A student with this Roll Number already exists."}), 400
-        
-    # Validation for CGPA
+    # Write beside the original so replacement happens on the same filesystem.
+    temp = None
     try:
-        cgpa = float(new_student.get("cgpa", 0))
-        if not (0.0 <= cgpa <= 10.0):
-            return jsonify({"error": "CGPA must be between 0.0 and 10.0."}), 400
-        new_student["cgpa"] = cgpa
-        
-        new_student["fees_paid"] = float(new_student.get("fees_paid", 0))
-        new_student["total_fees"] = float(new_student.get("total_fees", 0))
-        new_student["attendance"] = float(new_student.get("attendance", 0))
-        
-        marks = new_student.get("marks", {})
-        if not isinstance(marks, dict):
-            marks = {}
-        new_student["marks"] = marks
-    except ValueError:
-        return jsonify({"error": "Invalid input for numeric fields."}), 400
+        with NamedTemporaryFile("w", dir=DATA_FILE.parent, encoding="utf-8", delete=False) as file:
+            temp = Path(file.name)
+            json.dump(data, file, indent=4, allow_nan=False)
+        os.replace(temp, DATA_FILE)
+    except (OSError, ValueError) as error:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+        raise StorageError from error
 
-    data.append(new_student)
-    save_data(data)
-    return jsonify({"message": "Student added successfully!", "student": new_student}), 201
 
-@app.route('/api/students/<roll_number>', methods=['PUT'])
-def update_student(roll_number):
-    data = load_data()
-    update_info = request.json
-    
-    for student in data:
-        if student.get("roll_number") == roll_number:
-            if "name" in update_info and update_info["name"]:
-                student["name"] = update_info["name"]
-            if "branch" in update_info and update_info["branch"]:
-                student["branch"] = update_info["branch"]
-            if "year" in update_info and update_info["year"]:
-                student["year"] = update_info["year"]
-            if "email" in update_info and update_info["email"]:
-                student["email"] = update_info["email"]
-                
+@app.errorhandler(StorageError)
+def storage_error(error):
+    return jsonify(error="Cannot read or save students.json. Check the file and permissions."), 500
+
+
+def number(value, field, maximum=None):
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"Invalid number for {field}.") from None
+    if not math.isfinite(result) or result < 0 or (maximum is not None and result > maximum):
+        raise ValueError(f"{field} must be between 0 and {maximum}." if maximum else
+                         f"{field} must be a finite, nonnegative number.")
+    return result
+
+
+def validate(payload, existing=None):
+    if not isinstance(payload, dict) or not payload:
+        raise ValueError("Provide a nonempty JSON object.")
+    student = dict(existing or {})
+    for key in ("roll_number", "name", "year", "branch", "email"):
+        value = payload.get(key, student.get(key))
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{key} is required.")
+        student[key] = value.strip()
+    roll = student["roll_number"]
+    if "/" in roll or roll in (".", ".."):
+        raise ValueError("Use a roll number that fits one URL segment.")
+    if existing is not None and roll != existing["roll_number"]:
+        raise ValueError("Roll number cannot be changed.")
+    for key, limit in (("cgpa", 10), ("attendance", 100), ("total_fees", None), ("fees_paid", None)):
+        default = None if key == "cgpa" else 0
+        student[key] = number(payload.get(key, student.get(key, default)), key, limit)
+    if student["fees_paid"] > student["total_fees"]:
+        raise ValueError("Fees paid cannot exceed total fees.")
+    marks = payload.get("marks", student.get("marks", {}))
+    if not isinstance(marks, dict):
+        raise ValueError("Marks must be a JSON object.")
+    student["marks"] = {key: number(score, "marks", 100) for key, score in marks.items()}
+    return student
+
+
+@app.get("/")
+def index():
+    return render_template("index.html")
+
+
+@app.get("/api/students")
+def get_students():
+    return jsonify(load_data())
+
+
+@app.post("/api/students")
+def add_student():
+    try:
+        student = validate(request.get_json(silent=True))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    with write_lock:
+        data = load_data()
+        if any(row.get("roll_number") == student["roll_number"] for row in data):
+            return jsonify(error="A student with this Roll Number already exists."), 400
+        data.append(student)
+        save_data(data)
+    return jsonify(message="Student added successfully!", student=student), 201
+
+
+@app.route("/api/students/<roll_number>", methods=["PUT", "DELETE"])
+def change_student(roll_number):
+    with write_lock:
+        data = load_data()
+        for i, row in enumerate(data):
+            if row.get("roll_number") != roll_number:
+                continue
+            if request.method == "DELETE":
+                del data[i]
+                save_data(data)
+                return jsonify(message="Student deleted successfully!")
             try:
-                if "cgpa" in update_info and str(update_info["cgpa"]).strip():
-                    cgpa = float(update_info["cgpa"])
-                    if not (0.0 <= cgpa <= 10.0):
-                        return jsonify({"error": "CGPA must be between 0.0 and 10.0."}), 400
-                    student["cgpa"] = cgpa
-                if "fees_paid" in update_info:
-                    student["fees_paid"] = float(update_info["fees_paid"])
-                if "total_fees" in update_info:
-                    student["total_fees"] = float(update_info["total_fees"])
-                if "attendance" in update_info:
-                    student["attendance"] = float(update_info["attendance"])
-                if "marks" in update_info and isinstance(update_info["marks"], dict):
-                    student["marks"] = update_info["marks"]
-            except ValueError:
-                return jsonify({"error": "Invalid input for numeric fields."}), 400
-                    
+                data[i] = validate(request.get_json(silent=True), row)
+            except ValueError as error:
+                return jsonify(error=str(error)), 400
             save_data(data)
-            return jsonify({"message": "Student updated successfully!", "student": student}), 200
-            
-    return jsonify({"error": "Student not found."}), 404
+            return jsonify(message="Student updated successfully!", student=data[i])
+    return jsonify(error="Student not found."), 404
 
-@app.route('/api/students/<roll_number>', methods=['DELETE'])
-def delete_student(roll_number):
-    data = load_data()
-    for i, student in enumerate(data):
-        if student.get("roll_number") == roll_number:
-            del data[i]
-            save_data(data)
-            return jsonify({"message": "Student deleted successfully!"}), 200
-            
-    return jsonify({"error": "Student not found."}), 404
 
-if __name__ == '__main__':
-    app.run(debug=True)
+if __name__ == "__main__":
+    app.run()

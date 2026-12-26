@@ -1,57 +1,46 @@
-# College Management System
+# RecordEase application guide
 
-## Project Description
-A full-stack web application designed for comprehensive college record management. Originally built as a simple CLI tool, this system has been fully migrated into a modern, dynamic web application with a beautiful Light Mode UI. It allows administrators to track student profiles, academic performance, fee statuses, and attendance seamlessly.
+Follow the [installation steps](../README.md#run-the-web-app) first. Run the commands below from the directory containing `app.py`.
 
-## Key Features
-- **Student Profiles:** Add and manage detailed student profiles including Roll Number, Branch, Year, CGPA, and Email.
-- **Academic Tracking:** Track specific subject marks (Math, Science, English) and view them in a dedicated profile view.
-- **Fee Management:** Monitor total fees versus fees paid, and instantly view the outstanding balance for each student.
-- **Attendance Monitoring:** Track attendance percentages with visual, color-coded progress bars.
-- **Dynamic Web Interface:** A fast, responsive frontend built with Vanilla JS, HTML, and a minimalist CSS Light Mode aesthetic.
-- **RESTful API Backend:** Powered by Flask (Python) to securely handle CRUD operations.
-- **Data Persistence:** Lightweight, seamless data storage using a `students.json` database.
+## Student API
+
+| Method | Path | Successful response |
+| --- | --- | --- |
+| GET | `/api/students` | 200 with a JSON array |
+| POST | `/api/students` | 201 with the saved student |
+| PUT | `/api/students/<roll_number>` | 200 with the updated student |
+| DELETE | `/api/students/<roll_number>` | 200 with a confirmation |
+
+A POST needs the six basic fields shown below. Attendance and fees default to zero. Marks default to an empty object.
+
+```json
+{
+  "roll_number": "DEMO-01",
+  "name": "Demo Student",
+  "branch": "AIML",
+  "year": "2",
+  "email": "student@example.org",
+  "cgpa": 8.2,
+  "attendance": 84,
+  "total_fees": 10000,
+  "fees_paid": 6500,
+  "marks": {"math": 85, "science": 72, "english": 81}
+}
+```
+
+- Roll numbers are unique, case-sensitive strings. URL-encode them for updates and deletions.
+- PUT retains omitted fields. Supplying `marks` replaces the entire marks object. The form edits math, science and English.
+- CGPA ranges from 0 to 10. Attendance and marks range from 0 to 100. Fees must be nonnegative and payments cannot exceed total fees.
+- Invalid requests and duplicate roll numbers return 400. Missing records return 404. File errors return 500. Back up and inspect the file before repairing malformed JSON.
+
+## Run the tests
+
+```bash
+python -m unittest -v test_app
+```
+
+The tests use temporary files. The original CLI (`python main.py`) has its own validation and file handling, separate from these web API checks.
 
 ## Screenshots
 
-### Main Dashboard
-![Main Dashboard](docs/dashboard.png)
-
-### Student Profile View
-![Student Profile](docs/student_profile.png)
-
-### Add Student Modal
-![Add Student Modal](docs/add_student.png)
-
-
-## Technologies Used
-- **Backend:** Python, Flask
-- **Frontend:** HTML5, CSS3 (Light Mode UI), Vanilla JavaScript
-- **Database:** JSON (File-based storage)
-
-## How to Run
-
-1. **Prerequisites:** Ensure you have Python installed.
-2. **Setup Virtual Environment:**
-   ```bash
-   python -m venv venv
-   # On Windows:
-   .\venv\Scripts\activate
-   # On Mac/Linux:
-   source venv/bin/activate
-   ```
-3. **Install Dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. **Run the Application:**
-   ```bash
-   python app.py
-   ```
-5. **Access the Web App:**
-   Open your browser and navigate to `http://127.0.0.1:5000`
-
-## Future Improvements
-- **Database Migration:** Upgrade data layer from JSON to SQLite or PostgreSQL for enterprise scalability.
-- **Authentication:** Add login portal for admins and individual dashboard access for students.
-- **Data Export:** Add ability to export report cards and fee receipts as PDF.
+[Dashboard](docs/dashboard.png) · [Student profile](docs/student_profile.png) · [Add student](docs/add_student.png)
