@@ -1,44 +1,49 @@
 # RecordEase
 
-A student record manager with two ways to use it. The Python command-line tool handles basic records. The Flask dashboard adds attendance, subject marks, and fee balances. Both read and write the same JSON file.
+RecordEase is a local student record manager built with **Python, Flask, SQLite and vanilla JavaScript**. Add a student from the terminal, open their record in the dashboard, and track marks, attendance and fee payments. Both interfaces use the same database.
 
-[Web app](Student-Management-System/app.py) · [Command-line tool](Student-Management-System/main.py) · [Student profile](Student-Management-System/docs/student_profile.png) · [Entry form](Student-Management-System/docs/add_student.png)
+[Dashboard](Student-Management-System/templates/index.html) · [Storage and validation](Student-Management-System/records.py) · [Flask API](Student-Management-System/app.py) · [Tests](Student-Management-System/test_records.py)
 
-![RecordEase dashboard with summary totals, search, a branch filter, and student records](Student-Management-System/docs/dashboard.png)
+## Try it in two minutes
 
-## Try it locally
-
-With Git and Python 3 installed, clone the repository and enter the application folder.
+With Git and Python 3.10+ installed, run the following commands.
 
 ```sh
 git clone https://github.com/sricharankoppala/RecordEase.git
 cd RecordEase/Student-Management-System
+python -m venv .venv
 ```
 
-**Command line** · Run `python main.py`. It uses only the Python standard library. Choose **1** to add a record, **3** to find it by roll number, and **6** to exit.
-
-**Web dashboard** · Create a virtual environment with `python -m venv .venv`. Activate it with `.\.venv\Scripts\Activate.ps1` in Windows PowerShell or `source .venv/bin/activate` on macOS or Linux. Then run
+Activate the environment with `.\.venv\Scripts\Activate.ps1` in Windows PowerShell or `source .venv/bin/activate` on macOS or Linux. Then start the app.
 
 ```sh
 python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:5000/). Use **Edit** to add fees and attendance to the record you just created, then choose **View**. For example, a total fee of ₹20,000 and a payment of ₹15,000 should leave ₹5,000 outstanding.
+Open [RecordEase on localhost](http://127.0.0.1:5000/). Use fictional data. This learning project has no sign-in or access controls.
 
-## How a record moves through the app
+1. Add a student with a unique roll number, 72% attendance, ₹20,000 total fees and ₹15,000 paid.
+2. Select **Attendance below 75%**. Check that the student appears with a ₹5,000 balance. Missing attendance is tracked separately.
+3. Choose **Export CSV** to download only the matching records. Dashboard totals follow the same filters.
+4. Run `python main.py` in another terminal from the same folder. Choose **3** and search for the roll number. This interface only needs the Python standard library.
 
-1. The [browser interface](Student-Management-System/static/js/app.js) sends student details to the [Flask API](Student-Management-System/app.py).
-2. The API checks for an existing roll number when adding a student and validates that CGPA is between 0 and 10.
-3. Flask saves the record to `students.json`. The dashboard reloads the list and calculates average attendance, average CGPA, and outstanding fees.
+## What changed when I moved beyond JSON
 
-| Request | Result |
-| --- | --- |
-| `GET /api/students` | List all records |
-| `POST /api/students` | Add a student with a unique roll number |
-| `PUT /api/students/<roll_number>` | Update fields on an existing record |
-| `DELETE /api/students/<roll_number>` | Remove a record |
+The original terminal app loaded all records once and rewrote the file after each edit. If the dashboard made a change in between, that change could be lost. The [shared store](Student-Management-System/records.py) now updates one student at a time inside a SQLite transaction.
 
-## Design limits
+- **Students and marks** live in separate tables joined by roll number. Deleting a student also removes their marks.
+- **Payments** are stored in whole paise. Both interfaces share the same validation rules, including case-insensitive roll numbers and a CGPA range of 0–10.
+- **Concurrent edits** carry a version value. If a record changes while an editor is open, the dashboard rejects the outdated save and reloads the list. Reopen the record to see the latest values.
 
-This is a local learning project. Use fictional data because the app has no sign-in and stores records in plain JSON. Run one interface at a time. The command-line tool loads the file at startup, so saving an older copy can overwrite changes made in the browser.
+## Data and upgrades
+
+On first run, RecordEase creates `recordease.sqlite3` beside the scripts and imports the existing `students.json` once. The JSON stays unchanged. If a record fails validation, the import rolls back and identifies the row to correct. Later changes are stored only in SQLite.
+
+Before upgrading a local checkout, back up any personal JSON file. Keep the SQLite file out of Git. To back up current records, close both interfaces and copy the database. Set `RECORDEASE_DB` to use a different database path.
+
+## Tests
+
+Run `python -m unittest -v` inside `Student-Management-System` after installing the dependencies. Each test uses a temporary database. The suite covers importing old data, validation, simultaneous edits, terminal updates, and the Flask endpoints.
+
+See the [API guide](Student-Management-System/README.md) for request examples and the original dashboard screenshots.

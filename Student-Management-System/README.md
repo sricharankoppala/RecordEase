@@ -1,57 +1,44 @@
-# College Management System
+# RecordEase API
 
-## Project Description
-A full-stack web application designed for comprehensive college record management. Originally built as a simple CLI tool, this system has been fully migrated into a modern, dynamic web application with a beautiful Light Mode UI. It allows administrators to track student profiles, academic performance, fee statuses, and attendance seamlessly.
+[Setup and demo](../README.md) · [Routes](app.py) · [SQLite transactions](records.py) · [Terminal client](main.py) · [Dashboard logic](static/js/app.js)
 
-## Key Features
-- **Student Profiles:** Add and manage detailed student profiles including Roll Number, Branch, Year, CGPA, and Email.
-- **Academic Tracking:** Track specific subject marks (Math, Science, English) and view them in a dedicated profile view.
-- **Fee Management:** Monitor total fees versus fees paid, and instantly view the outstanding balance for each student.
-- **Attendance Monitoring:** Track attendance percentages with visual, color-coded progress bars.
-- **Dynamic Web Interface:** A fast, responsive frontend built with Vanilla JS, HTML, and a minimalist CSS Light Mode aesthetic.
-- **RESTful API Backend:** Powered by Flask (Python) to securely handle CRUD operations.
-- **Data Persistence:** Lightweight, seamless data storage using a `students.json` database.
+Start the dashboard with `python app.py`. The server listens on `http://127.0.0.1:5000` by default.
 
-## Screenshots
+| Request | Result |
+| --- | --- |
+| `GET /api/students` | All records, ordered by roll number |
+| `GET /api/students/<roll_number>` | One student with marks and version |
+| `POST /api/students` | Create a student and return HTTP 201 |
+| `PUT /api/students/<roll_number>` | Change the supplied fields. Roll numbers are fixed. |
+| `DELETE /api/students/<roll_number>` | Remove the record and its marks |
 
-### Main Dashboard
-![Main Dashboard](docs/dashboard.png)
+## Example request
 
-### Student Profile View
-![Student Profile](docs/student_profile.png)
+Send this example as `application/json` to `POST /api/students` in a local test database.
 
-### Add Student Modal
-![Add Student Modal](docs/add_student.png)
+```json
+{
+  "roll_number": "TEST-42",
+  "name": "Demo Student",
+  "branch": "CSE",
+  "year": "2",
+  "email": "student@example.org",
+  "cgpa": 8.2,
+  "attendance": 72,
+  "total_fees": 20000,
+  "fees_paid": 15000,
+  "marks": {"math": 84, "science": 92}
+}
+```
 
+The first six fields are required. Fees default to zero. Attendance can be null. A mark of zero is different from an unrecorded mark.
 
-## Technologies Used
-- **Backend:** Python, Flask
-- **Frontend:** HTML5, CSS3 (Light Mode UI), Vanilla JavaScript
-- **Database:** JSON (File-based storage)
+For a partial update, send the fields to change and the latest `version` from the student object. A supplied `marks` object replaces the entire set of marks. Omitting it preserves them. For deletion, send the version as the `version` query parameter. API clients that omit the version skip the stale-edit check.
 
-## How to Run
+Errors have a JSON `error` field. Invalid records return 400, missing students return 404 and outdated versions return 409.
 
-1. **Prerequisites:** Ensure you have Python installed.
-2. **Setup Virtual Environment:**
-   ```bash
-   python -m venv venv
-   # On Windows:
-   .\venv\Scripts\activate
-   # On Mac/Linux:
-   source venv/bin/activate
-   ```
-3. **Install Dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. **Run the Application:**
-   ```bash
-   python app.py
-   ```
-5. **Access the Web App:**
-   Open your browser and navigate to `http://127.0.0.1:5000`
+## Earlier interface
 
-## Future Improvements
-- **Database Migration:** Upgrade data layer from JSON to SQLite or PostgreSQL for enterprise scalability.
-- **Authentication:** Add login portal for admins and individual dashboard access for students.
-- **Data Export:** Add ability to export report cards and fee receipts as PDF.
+These screenshots document the first JSON-based version. The current dashboard adds attendance and balance columns, filters and CSV export.
+
+[Dashboard](docs/dashboard.png) · [Student profile](docs/student_profile.png) · [Add student](docs/add_student.png)
