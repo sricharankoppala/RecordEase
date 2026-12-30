@@ -161,7 +161,19 @@ form.onsubmit = async event => {
         else data.marks[subject] = data[subject];
         delete data[subject];
     }
-    if (editing) data.version = editing.version;
+    if (editing) {
+        for (const key of Object.keys(data)) {
+            if (key === "marks") {
+                const marksChanged = subjects.some(subject =>
+                    String(data.marks[subject] ?? "") !== String(editing.marks[subject] ?? ""));
+                if (!marksChanged) delete data.marks;
+            } else if (String(data[key] ?? "") === String(editing[key] ?? "")) {
+                delete data[key];
+            }
+        }
+        data.version = editing.version;
+        data.original = editing;
+    }
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
     try {

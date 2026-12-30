@@ -119,7 +119,7 @@ class Records:
                 )
             """)
             if seed is not None and Path(seed).exists():
-                rows = json.loads(Path(seed).read_text(encoding="utf-8"))
+                rows = json.loads(Path(seed).read_text(encoding="utf-8-sig"))
                 if not isinstance(rows, list):
                     raise InvalidRecord("Expected a list of students in the JSON file.")
                 for index, row in enumerate(rows, 1):
@@ -174,11 +174,20 @@ class Records:
             raise InvalidRecord("Expected a JSON object.")
         if roll is not None:
             current = self._read(db, roll)
-            self._check_version(current, data.get("version"))
+            expected = data.get("version")
+            original = data.get("original")
+            if expected is not None and expected != current["version"]:
+                fields = data.keys() - {"version", "original"}
+                same_student = isinstance(expected, str) and expected.split(".")[0] == current["version"].split(".")[0]
+                if (not same_student or not isinstance(original, dict)
+                        or any(key not in original or original[key] != current.get(key) for key in fields)):
+                    raise Conflict("This record changed. Reload it and try again.")
             if data.get("roll_number", current["roll_number"]) != current["roll_number"]:
                 raise InvalidRecord("Roll number cannot be changed.")
             data = {**current, **data}
         student, subjects = validate(data)
+        if roll is not None:
+            student["version"] = current["version"].split(".")[0] + "." + student["version"]
         number = student["roll_number"]
         if roll is None:
             try:

@@ -50,7 +50,7 @@ def main():
                 print("Press Enter to keep a value.")
                 changes = details(student)
                 if changes:
-                    records.update(roll, {**changes, "version": student["version"]})
+                    records.update(roll, {**changes, "version": student["version"], "original": student})
                     print("Student updated.")
             if choice == "5" and input("Delete this student? [y/N] ").strip().lower() == "y":
                 records.delete(roll, student["version"])

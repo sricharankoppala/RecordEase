@@ -81,6 +81,22 @@ class RecordTests(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
             self.assertIn("error", response.json)
 
+    def test_dashboard_and_cli_edits_merge_only_for_untouched_fields(self):
+        original = self.store.add(SAMPLE)
+        with patch("main.Records", return_value=self.store), patch("builtins.input", side_effect=[
+            "4", "CS-01", "CLI name", "", "", "", "", "6"
+        ]):
+            main()
+        baseline = {"original": original, "version": original["version"]}
+        response = self.client.put(URL, json={**baseline, "attendance": 95})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["student"]["name"], "CLI name")
+        self.assertEqual(response.json["student"]["attendance"], 95)
+        self.assertEqual(self.client.put(URL, json={**baseline, "name": "Stale name"}).status_code, 409)
+        self.store.delete("CS-01")
+        self.store.add(SAMPLE)
+        self.assertEqual(self.client.put(URL, json={**baseline, "attendance": 80}).status_code, 409)
+
     def test_stale_edits_and_deletes(self):
         old = self.store.add(SAMPLE)
         other = Records(self.path, seed=None)
