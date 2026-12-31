@@ -11,6 +11,10 @@ const paise = amount => Math.round(amount * 100);
 const balance = s => paise(s.total_fees) - paise(s.fees_paid);
 const endpoint = s => "/api/students/" + encodeURIComponent(s.roll_number);
 const subjects = ["math", "science", "english"];
+const totalsScope = element("p", "Loading totals…", "totals-scope");
+totalsScope.setAttribute("role", "status");
+document.querySelector(".metrics").before(totalsScope);
+let recordsLoaded = false;
 let students = [];
 let visible = [];
 let editing = null;
@@ -42,6 +46,7 @@ async function loadStudents() {
     try {
         const data = await request("/api/students");
         if (current !== generation) return;
+        recordsLoaded = true;
         students = data;
         const branch = byId("branchFilter");
         const previous = branch.value;
@@ -52,6 +57,7 @@ async function loadStudents() {
         render();
     } catch (error) {
         if (current !== generation) return;
+        recordsLoaded = false;
         students = [];
         render();
         byId("empty").textContent = "Could not load records. Check the server and choose Refresh.";
@@ -104,6 +110,19 @@ function render() {
         if (status === "missing") return s.attendance == null;
         return true;
     });
+    const filters = [];
+    if (branch) filters.push("Branch: " + branch);
+    if (query) filters.push("Search: “" + byId("search").value.trim() + "”");
+    if (status) filters.push(byId("status").selectedOptions[0].textContent);
+    if (!recordsLoaded) {
+        totalsScope.textContent = "Totals unavailable";
+    } else if (filters.length) {
+        totalsScope.textContent = "Filtered totals · " + visible.length + " of " + students.length
+            + " students · " + filters.join(" · ");
+    } else {
+        totalsScope.textContent = "Totals for all " + students.length + (students.length === 1 ? " student" : " students");
+    }
+    totalsScope.classList.toggle("filtered", recordsLoaded && filters.length > 0);
     byId("rows").replaceChildren(...visible.map(studentRow));
     byId("empty").hidden = visible.length > 0;
     byId("empty").textContent = students.length ? "No matches. Try resetting the filters." : "No records yet. Add a student to get started.";
