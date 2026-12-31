@@ -92,8 +92,7 @@ function studentRow(s) {
     return row;
 }
 
-function average(key) {
-    const measured = visible.filter(s => s[key] != null);
+function average(key, measured) {
     if (!measured.length) return "—";
     return (measured.reduce((total, s) => total + s[key], 0) / measured.length).toFixed(2);
 }
@@ -129,8 +128,16 @@ function render() {
     byId("summary").textContent = "Showing " + visible.length + " of " + students.length + " students";
     byId("export").disabled = !visible.length;
     byId("count").textContent = visible.length;
-    byId("average").textContent = average("cgpa");
-    const attendance = average("attendance");
+    byId("average").textContent = average("cgpa", visible);
+    const recorded = visible.filter(s => s.attendance != null);
+    const attendance = average("attendance", recorded);
+    const missing = visible.length - recorded.length;
+    byId("attendanceCoverage").textContent = recordsLoaded
+        ? "Recorded for " + recorded.length + " of " + visible.length + (visible.length === 1 ? " student" : " students")
+        : "";
+    const viewMissing = byId("viewMissing");
+    viewMissing.hidden = !missing || status === "missing";
+    viewMissing.textContent = "View " + missing + " missing";
     byId("attendanceAvg").textContent = attendance === "—" ? attendance : attendance + "%";
     byId("balance").textContent = rupees.format(visible.reduce((sum, s) => sum + balance(s), 0) / 100);
 }
@@ -323,6 +330,11 @@ byId("refresh").onclick = loadStudents;
 byId("search").oninput = render;
 byId("branchFilter").onchange = render;
 byId("status").onchange = render;
+byId("viewMissing").onclick = () => {
+    byId("status").value = "missing";
+    render();
+    byId("status").focus();
+};
 byId("clear").onclick = () => {
     for (const id of ["search", "branchFilter", "status"]) byId(id).value = "";
     render();
