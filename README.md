@@ -24,7 +24,7 @@ python app.py
 Open [RecordEase on localhost](http://127.0.0.1:5000/). Use fictional data. This learning project has no sign-in or access controls.
 
 1. Add a student with a unique roll number, 72% attendance, ₹20,000 total fees and ₹15,000 paid.
-2. Select **Attendance below 75%**. Check that the student appears with a ₹5,000 balance. Missing attendance is tracked separately.
+2. Select **Attendance below 75%**. Check that the student appears with a ₹5,000 balance. **View missing** switches the status to **Attendance missing** and shows how many records it will open under the current branch and search filters.
 3. Choose **Export CSV** to download only the matching records. Dashboard totals follow the same filters.
 4. Run `python main.py` in another terminal from the same folder. Choose **3** and search for the roll number. This interface only needs the Python standard library.
 
@@ -34,7 +34,7 @@ The original terminal app loaded all records once and rewrote the file after eac
 
 - **Students and marks** live in separate tables joined by roll number. Deleting a student also removes their marks.
 - **Payments** are stored in whole paise. Both interfaces share the same validation rules, including case-insensitive roll numbers and a CGPA range of 0–10.
-- **Concurrent edits** carry a version value. If a record changes while an editor is open, the dashboard rejects the outdated save and reloads the list. Reopen the record to see the latest values.
+- **Concurrent edits** carry a version value. Edits to different fields can save independently. When the same field changes, the dashboard shows the current value and your edit side by side. Choose which to keep and save again. Other edits stay in the form.
 
 ## Data and upgrades
 

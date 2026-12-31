@@ -1,6 +1,6 @@
 # RecordEase handover
 
-Checkpoint dated 31 December 2026. The repository is [sricharankoppala/RecordEase](https://github.com/sricharankoppala/RecordEase), branch `main`. The latest application commit is `81f4548`. The checkpoint commit adds this handover. Work is paused after the attendance update. Stay on RecordEase until the owner explicitly authorizes GetSwydd.
+Checkpoint dated 31 December 2026. The repository is [sricharankoppala/RecordEase](https://github.com/sricharankoppala/RecordEase), branch `main`. This update resumes from checkpoint `d1d5ae1` and fixes the missing-attendance shortcut. Stay on RecordEase until the owner explicitly authorizes GetSwydd.
 
 ## Resume here
 
@@ -16,6 +16,7 @@ Checkpoint dated 31 December 2026. The repository is [sricharankoppala/RecordEas
 - `d45abfd` shows the scope of the dashboard totals above the cards, including the matching count, branch, search and status. Reset restores all records.
 - `dd8ef78` lets the dashboard resolve conflicts by field. The editor keeps other changes, fetches the latest record and offers **Keep current** or **Use my edit**. The user confirmed the workflow with a fictional student in two tabs.
 - `81f4548` shows how many students contributed to average attendance. Zero counts as recorded. **View missing** selects the existing missing-attendance status while preserving branch and search. It hides when there are no gaps or that status is already selected.
+- Fixed **View missing** to count the rows it opens after switching the status. The count and destination both use the current branch and search. Attendance coverage, averages and export still follow the visible table.
 - Updated the original checkout to the GitHub implementation and verified both student records in the rendered dashboard and CLI. Compared the stored fields and marks with the earlier local database. The latest attendance demo used five fictional students in a separate temporary database.
 
 ## Local data and recovery
@@ -57,7 +58,10 @@ from records import Records
 from test_records import SAMPLE
 store = Records(seed=None)
 for i, (branch, attendance) in enumerate([("CSE", 0), ("CSE", 90), ("CSE", None), ("ECE", None), ("ECE", None)], 1):
-    store.add(dict(SAMPLE, roll_number=f"DEMO-{i}", name=f"Demo {i}", branch=branch, attendance=attendance))
+    student = dict(SAMPLE, roll_number=f"DEMO-{i}", name=f"Demo {i}", branch=branch, attendance=attendance)
+    if i == 4:
+        student["fees_paid"] = student["total_fees"]
+    store.add(student)
 assert len(store.list_all()) == 5
 "@ | .\.venv\Scripts\python.exe -B -
 if ($LASTEXITCODE -ne 0) { throw "Demo setup failed" }
@@ -65,9 +69,10 @@ if ($LASTEXITCODE -ne 0) { throw "Demo setup failed" }
 ```
 
 1. Open `http://127.0.0.1:5051/`. Verify five demo rows, 45.00% average, **Recorded for 2 of 5 students** and **View 3 missing**.
-2. Select CSE and search for `Demo`. Expect **View 1 missing**. Click it and verify only Demo 3 appears, both filters remain and the average is a dash. Reset, then search for a nonexistent name to check the empty state.
-3. Reset and open Demo 2 in two tabs before saving. In the first tab, change attendance to 85. In the second, change it to 95 and year to 3. Save the first, then the second. Choose **Keep current** and save. Verify attendance 85 and year 3. Repeat with **Use my edit** to check the other path.
-4. For a CLI check, run `python main.py` in another terminal only after setting its `RECORDEASE_DB` to the same temporary file. Choose 2 to list students and 6 to exit. Stop the demo with Ctrl+C and close its terminal.
+2. Select **Fees pending**. Verify four visible students and **Recorded for 2 of 4 students**. **View 3 missing** opens three rows, including Demo 4 with its balance paid in full. Reset and select **Attendance below 75%**. Confirm the 0% average and **View 3 missing**. Reset again.
+3. Select CSE and search for `Demo`. Expect **View 1 missing**. Click it and verify only Demo 3 appears, both filters remain and the average is a dash. Reset, then search for a nonexistent name to check the empty state.
+4. Reset and open Demo 2 in two tabs before saving. In the first tab, change attendance to 85. In the second, change it to 95 and year to 3. Save the first, then the second. Choose **Keep current** and save. Verify attendance 85 and year 3. Repeat with **Use my edit** to check the other path.
+5. For a CLI check, run `python main.py` in another terminal only after setting its `RECORDEASE_DB` to the same temporary file. Choose 2 to list students and 6 to exit. Stop the demo with Ctrl+C and close its terminal.
 
 ## Test results at checkpoint
 
@@ -75,22 +80,22 @@ if ($LASTEXITCODE -ne 0) { throw "Demo setup failed" }
 | --- | --- |
 | Python 3.14.3, Flask 3.0.0, SQLite 3.50.4 | 10 of 10 tests passed locally with temporary databases. |
 | Node.js 26.13.1 and Git | JavaScript syntax and whitespace checks passed. |
-| Original local SQLite database | Integrity check returned ok, two records present. The checksum matched the baseline from before the dashboard changes. |
+| Original local SQLite database | Integrity check returned ok, two records present. Both local SQLite checksums matched their pre-work values. |
 | Earlier browser checks in Edge | Branch and search combinations, zero matches, reset, both conflict choices, repeat conflict, retained edits, attendance coverage and missing-only filtering passed. |
+| This update in Edge | Reproduced the original two-versus-three mismatch with **Fees pending**. After the fix, the button matched its destination under every status. Also checked zero attendance, combined filters, focus, Reset and empty results. |
 | GitHub Actions | The Tests workflow runs Python 3.12 and the JavaScript syntax check on pushes to main. Local results above are independent of the hosted run. |
 
 ## Known limitations and pending work
 
 - The dashboard runs locally without authentication. Use fictional data for demos and keep the server on loopback.
 - The API accepts writes without a version, which bypasses stale-edit detection. The built-in editors supply versions. Marks are submitted as a single mapping, so edits to different subjects can require a second save.
-- **View missing** replaces the current status. With **Fees pending** selected, its count reflects only students with fees pending, but clicking it can also show students without a balance. Branch and search remain active.
-- The README's concurrent-edit paragraph predates the field-by-field choices. The automated suite covers the API and CLI, while the browser checks above were run separately.
+- **View missing** replaces the current status with **Attendance missing**. Branch and search remain active.
+- The automated suite covers the API and CLI. The regression steps above cover the browser behavior separately.
 
 ## Exact next steps
 
-There is no unfinished implementation or outstanding application commit. The next proposed task, if the owner wants to continue, is to make the missing-attendance shortcut match its count under every status.
+The attendance shortcut fix and the README refresh are complete.
 
-1. Start the five-student demo. Set Demo 4's fees paid equal to total fees, then select **Fees pending**. Confirm the button says **View 2 missing** and observe whether it opens three rows.
-2. In `static/js/app.js`, derive the shortcut count from the branch and search results before applying the status filter. Keep the attendance coverage and average tied to the visible table. Use the existing status selector to open missing attendance. Check the distinction between the visible count and the shortcut in the UI.
-3. Verify the button count matches the destination for all records, fees pending, low attendance, missing attendance and empty results. Recheck branch, search, reset and zero attendance. Add a regression check for the fees case and update the README's conflict description when revisiting the docs.
-4. Rerun the checks above, compare the real database hash before and after, review the diff and publish only the tested RecordEase changes. Update this handover with the new result.
+1. Check Git status and fast-forward the checkout as described above.
+2. Use the fictional-student demo to repeat the **Fees pending** regression after any filter changes. Confirm the button count equals the number of rows opened and the attendance card still reflects the visible rows.
+3. Before publishing a RecordEase change, run the automated suite and JavaScript syntax check, verify the checksums of both local databases, and compare the remote commit with the local commit after pushing.

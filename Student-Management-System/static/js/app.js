@@ -101,12 +101,14 @@ function render() {
     const query = byId("search").value.toLowerCase().trim();
     const branch = byId("branchFilter").value;
     const status = byId("status").value;
-    visible = students.filter(s => {
-        if (branch && s.branch !== branch) return false;
-        if (![s.name, s.roll_number].some(v => v.toLowerCase().includes(query))) return false;
+    const matchingStudents = students.filter(s =>
+        (!branch || s.branch === branch) &&
+        [s.name, s.roll_number].some(value => value.toLowerCase().includes(query))
+    );
+    const missingAttendance = matchingStudents.filter(s => s.attendance == null);
+    visible = status === "missing" ? missingAttendance : matchingStudents.filter(s => {
         if (status === "fees") return balance(s) > 0;
         if (status === "low") return s.attendance != null && s.attendance < 75;
-        if (status === "missing") return s.attendance == null;
         return true;
     });
     const filters = [];
@@ -131,13 +133,12 @@ function render() {
     byId("average").textContent = average("cgpa", visible);
     const recorded = visible.filter(s => s.attendance != null);
     const attendance = average("attendance", recorded);
-    const missing = visible.length - recorded.length;
     byId("attendanceCoverage").textContent = recordsLoaded
         ? "Recorded for " + recorded.length + " of " + visible.length + (visible.length === 1 ? " student" : " students")
         : "";
     const viewMissing = byId("viewMissing");
-    viewMissing.hidden = !missing || status === "missing";
-    viewMissing.textContent = "View " + missing + " missing";
+    viewMissing.hidden = !missingAttendance.length || status === "missing";
+    viewMissing.textContent = "View " + missingAttendance.length + " missing";
     byId("attendanceAvg").textContent = attendance === "—" ? attendance : attendance + "%";
     byId("balance").textContent = rupees.format(visible.reduce((sum, s) => sum + balance(s), 0) / 100);
 }
