@@ -14,7 +14,7 @@ const subjects = ["math", "science", "english"];
 const totalsScope = element("p", "Loading totals…", "totals-scope");
 totalsScope.setAttribute("role", "status");
 document.querySelector(".metrics").before(totalsScope);
-let recordsLoaded = false;
+let loadState = "loading";
 let students = [];
 let visible = [];
 let editing = null;
@@ -35,7 +35,7 @@ async function request(url, options) {
     }
     const result = await response.json();
     if (!response.ok) {
-        if (response.status === 409 || response.status === 404) loadStudents();
+        if (options?.method && (response.status === 409 || response.status === 404)) loadStudents();
         throw Object.assign(new Error(result.error || "Could not complete the request."), {status: response.status});
     }
     return result;
@@ -46,7 +46,7 @@ async function loadStudents() {
     try {
         const data = await request("/api/students");
         if (current !== generation) return;
-        recordsLoaded = true;
+        loadState = "ready";
         students = data;
         const branch = byId("branchFilter");
         const previous = branch.value;
@@ -57,10 +57,9 @@ async function loadStudents() {
         render();
     } catch (error) {
         if (current !== generation) return;
-        recordsLoaded = false;
+        loadState = "error";
         students = [];
         render();
-        byId("empty").textContent = "Could not load records. Check the server and choose Refresh.";
     }
 }
 
@@ -98,6 +97,22 @@ function average(key, measured) {
 }
 
 function render() {
+    if (loadState !== "ready") {
+        visible = [];
+        byId("rows").replaceChildren();
+        byId("empty").hidden = false;
+        byId("empty").textContent = loadState === "error"
+            ? "Could not load records. Check the server and choose Refresh."
+            : "Loading records…";
+        totalsScope.textContent = loadState === "error" ? "Totals unavailable" : "Loading totals…";
+        totalsScope.classList.remove("filtered");
+        for (const id of ["count", "average", "attendanceAvg", "balance"]) byId(id).textContent = "—";
+        byId("attendanceCoverage").textContent = "";
+        byId("summary").textContent = "";
+        byId("viewMissing").hidden = true;
+        byId("export").disabled = true;
+        return;
+    }
     const query = byId("search").value.toLowerCase().trim();
     const branch = byId("branchFilter").value;
     const status = byId("status").value;
@@ -115,15 +130,13 @@ function render() {
     if (branch) filters.push("Branch: " + branch);
     if (query) filters.push("Search: “" + byId("search").value.trim() + "”");
     if (status) filters.push(byId("status").selectedOptions[0].textContent);
-    if (!recordsLoaded) {
-        totalsScope.textContent = "Totals unavailable";
-    } else if (filters.length) {
+    if (filters.length) {
         totalsScope.textContent = "Filtered totals · " + visible.length + " of " + students.length
             + " students · " + filters.join(" · ");
     } else {
         totalsScope.textContent = "Totals for all " + students.length + (students.length === 1 ? " student" : " students");
     }
-    totalsScope.classList.toggle("filtered", recordsLoaded && filters.length > 0);
+    totalsScope.classList.toggle("filtered", filters.length > 0);
     byId("rows").replaceChildren(...visible.map(studentRow));
     byId("empty").hidden = visible.length > 0;
     byId("empty").textContent = students.length ? "No matches. Try resetting the filters." : "No records yet. Add a student to get started.";
@@ -133,9 +146,8 @@ function render() {
     byId("average").textContent = average("cgpa", visible);
     const recorded = visible.filter(s => s.attendance != null);
     const attendance = average("attendance", recorded);
-    byId("attendanceCoverage").textContent = recordsLoaded
-        ? "Recorded for " + recorded.length + " of " + visible.length + (visible.length === 1 ? " student" : " students")
-        : "";
+    byId("attendanceCoverage").textContent =
+        "Recorded for " + recorded.length + " of " + visible.length + (visible.length === 1 ? " student" : " students");
     const viewMissing = byId("viewMissing");
     viewMissing.hidden = !missingAttendance.length || status === "missing";
     viewMissing.textContent = "View " + missingAttendance.length + " missing";

@@ -1,6 +1,6 @@
 # RecordEase handover
 
-Checkpoint dated 31 December 2026. The repository is [sricharankoppala/RecordEase](https://github.com/sricharankoppala/RecordEase), branch `main`. This update resumes from checkpoint `d1d5ae1` and fixes the missing-attendance shortcut. Stay on RecordEase until the owner explicitly authorizes GetSwydd.
+Checkpoint dated 31 December 2026. The repository is [sricharankoppala/RecordEase](https://github.com/sricharankoppala/RecordEase), branch `main`. This update builds on `15ff53b` and fixes dashboard recovery after a failed request for student records. Stay on RecordEase until the owner explicitly authorizes GetSwydd.
 
 ## Resume here
 
@@ -10,6 +10,8 @@ Checkpoint dated 31 December 2026. The repository is [sricharankoppala/RecordEas
 4. The owner authorized routine RecordEase development, testing and GitHub pushes without repeated confirmation. Check the diff, commit only the intended files, push to `origin main` and compare `git rev-parse HEAD` with `git ls-remote origin refs/heads/main`. Report the commit, tests and data check. Follow the host's access controls.
 
 ## Completed work
+
+- Dashboard load failures show unavailable metrics and a Refresh action. Editing filters during an outage preserves the error message. Refresh restores matching rows and totals when the server recovers. A failed list request waits for manual retry.
 
 - `57fa8e5` established the shared SQLite store, validation, dashboard filters and filtered CSV export. The web app and command-line interface (CLI) use the same transactions. The first startup imports `students.json` once. Students and marks occupy separate tables, and fees are stored in paise.
 - `eb42cd2` preserves independent edits to the same student. The CLI and dashboard send changed fields, the original record and a version. The store checks the latest values inside a write transaction. A conflicting change or replacement student returns HTTP 409.
@@ -82,7 +84,8 @@ if ($LASTEXITCODE -ne 0) { throw "Demo setup failed" }
 | Node.js 26.13.1 and Git | JavaScript syntax and whitespace checks passed. |
 | Original local SQLite database | Integrity check returned ok, two records present. Both local SQLite checksums matched their pre-work values. |
 | Earlier browser checks in Edge | Branch and search combinations, zero matches, reset, both conflict choices, repeat conflict, retained edits, attendance coverage and missing-only filtering passed. |
-| This update in Edge | Reproduced the original two-versus-three mismatch with **Fees pending**. After the fix, the button matched its destination under every status. Also checked zero attendance, combined filters, focus, Reset and empty results. |
+| Latest recovery check in Edge | Two fictional students, a simulated HTTP 404, filter changes during the outage, one manual retry and a legitimate empty search all passed. |
+| Attendance shortcut in Edge | Reproduced the original two-versus-three mismatch with **Fees pending**. After the fix, the button matched its destination under every status. Also checked zero attendance, combined filters, focus, Reset and empty results. |
 | GitHub Actions | The Tests workflow runs Python 3.12 and the JavaScript syntax check on pushes to main. Local results above are independent of the hosted run. |
 
 ## Known limitations and pending work
@@ -94,7 +97,7 @@ if ($LASTEXITCODE -ne 0) { throw "Demo setup failed" }
 
 ## Exact next steps
 
-The attendance shortcut fix and the README refresh are complete.
+Dashboard recovery and the attendance shortcut are complete. For a recovery regression check, simulate a failed list request on a fictional database. Change a filter, confirm the totals show dashes, restore the endpoint and choose Refresh. Verify that the selected filters and matching rows are restored.
 
 1. Check Git status and fast-forward the checkout as described above.
 2. Use the fictional-student demo to repeat the **Fees pending** regression after any filter changes. Confirm the button count equals the number of rows opened and the attendance card still reflects the visible rows.
