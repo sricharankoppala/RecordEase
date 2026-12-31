@@ -36,7 +36,7 @@ async function request(url, options) {
     const result = await response.json();
     if (!response.ok) {
         if (response.status === 409 || response.status === 404) loadStudents();
-        throw new Error(result.error || "Could not complete the request.");
+        throw Object.assign(new Error(result.error || "Could not complete the request."), {status: response.status});
     }
     return result;
 }
@@ -154,7 +154,56 @@ function profile(s) {
     byId("profile").showModal();
 }
 
+const conflictChoices = element("div", "", "grid");
+byId("formError").after(conflictChoices);
+let editorSession = 0;
+
+function clearChoices() {
+    conflictChoices.replaceChildren();
+    for (const field of form.querySelectorAll("input:not([name=roll_number])")) field.readOnly = false;
+}
+
+function recordValue(student, field) {
+    const values = subjects.includes(field) ? student.marks : student;
+    return String(values[field] ?? "");
+}
+
+function reconcileEdit(latest) {
+    if (latest.version.split(".")[0] !== editing.version.split(".")[0]) {
+        byId("formError").textContent = "This student was replaced. Close this form and open the new record.";
+        return;
+    }
+    clearChoices();
+    for (const field of form.querySelectorAll("input:not([name=roll_number])")) {
+        const original = recordValue(editing, field.name);
+        const current = recordValue(latest, field.name);
+        const mine = field.value;
+        if (current === original) continue;
+        if (mine === original || mine === current) {
+            field.value = current;
+            continue;
+        }
+        const label = element("label", field.labels[0].textContent.trim());
+        const select = document.createElement("select");
+        select.required = true;
+        select.add(new Option("Choose a value", ""));
+        select.add(new Option("Keep current: " + (current || "(empty)"), "current"));
+        select.add(new Option("Use my edit: " + (mine || "(empty)"), "mine"));
+        field.readOnly = true;
+        select.onchange = () => { field.value = select.value === "current" ? current : mine; };
+        label.append(select);
+        conflictChoices.append(label);
+    }
+    editing = latest;
+    byId("formError").textContent = conflictChoices.childElementCount
+        ? "Choose a value for each changed field, then save. Your other edits are still in the form."
+        : "The latest changes are in the form. Review your edits and save again.";
+    conflictChoices.querySelector("select")?.focus();
+}
+
 function edit(student = null) {
+    editorSession++;
+    clearChoices();
     editing = student;
     form.reset();
     byId("formError").textContent = "";
@@ -193,6 +242,7 @@ form.onsubmit = async event => {
         data.version = editing.version;
         data.original = editing;
     }
+    const session = editorSession;
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
@@ -205,7 +255,16 @@ form.onsubmit = async event => {
         notice(result.message);
         await loadStudents();
     } catch (error) {
+        if (!editor.open || session !== editorSession) return;
         byId("formError").textContent = error.message;
+        if (editing && error.status === 409) {
+            try {
+                const latest = await request(endpoint(editing));
+                if (editor.open && session === editorSession) reconcileEdit(latest);
+            } catch (refreshError) {
+                if (editor.open && session === editorSession) byId("formError").textContent = refreshError.message;
+            }
+        }
     } finally {
         submit.disabled = false;
     }
